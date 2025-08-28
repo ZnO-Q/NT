@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Website Bán Hàng - Tích hợp MoMo & SePay</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; padding: 0; background: #f9f9f9; }
+    header { background: #fff; padding: 20px; text-align: center; border-bottom: 1px solid #eee; }
+    .product { border: 1px solid #ddd; padding: 15px; margin: 15px; border-radius: 8px; width: 250px; display: inline-block; vertical-align: top; background:#fff; }
+    .product h3 { margin: 0 0 10px; }
+    .product button { background: #28a745; color: white; padding: 10px 15px; border: none; border-radius: 5px; cursor: pointer; }
+    #cart { background:#fff; margin:20px; padding:20px; border-radius:8px; }
+    #qrResult { margin: 30px; text-align: center; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Shop Demo - Tích hợp MoMo & SePay</h1>
+  </header>
+
+  <main>
+    <!-- Ví dụ một số sản phẩm -->
+    <div class="product">
+      <h3>Nến thơm cao cấp</h3>
+      <p>Giá: 179,000₫</p>
+      <button onclick="addToCart('Nến thơm cao cấp', 179000)">Thêm vào giỏ</button>
+    </div>
+
+    <div class="product">
+      <h3>Nến sáp đậu nành</h3>
+      <p>Giá: 220,000₫</p>
+      <button onclick="addToCart('Nến sáp đậu nành', 220000)">Thêm vào giỏ</button>
+    </div>
+
+    <div class="product">
+      <h3>Tinh dầu thơm phòng</h3>
+      <p>Giá: 150,000₫</p>
+      <button onclick="addToCart('Tinh dầu thơm phòng', 150000)">Thêm vào giỏ</button>
+    </div>
+  </main>
+
+  <!-- Giỏ hàng -->
+  <div id="cart">
+    <h2>Giỏ hàng</h2>
+    <ul id="cartItems"></ul>
+    <button id="payAllMomo" style="padding:10px 20px; background:#ff2c26; color:white; border:none; border-radius:5px;">
+      Thanh toán toàn bộ (MoMo)
+    </button>
+    <button id="payAllSepay" style="padding:10px 20px; background:#007bff; color:white; border:none; border-radius:5px; margin-left:10px;">
+      Thanh toán toàn bộ (SePay)
+    </button>
+  </div>
+
+  <div id="qrResult"></div>
+
+  <script>
+  let cart = [];
+
+  function addToCart(name, price) {
+    const item = { id: Date.now(), name, price };
+    cart.push(item);
+    renderCart();
+  }
+
+  function renderCart() {
+    const cartList = document.getElementById("cartItems");
+    cartList.innerHTML = "";
+    cart.forEach((item, index) => {
+      const li = document.createElement("li");
+      li.innerHTML = `
+        ${item.name} - ${item.price}₫
+        <button onclick="payOneMomo(${index})" style="margin-left:10px; background:#ff2c26; color:white;">MoMo</button>
+        <button onclick="payOneSepay(${index})" style="margin-left:5px; background:#007bff; color:white;">SePay</button>
+      `;
+      cartList.appendChild(li);
+    });
+  }
+
+  // ===== MoMo API =====
+  function createPaymentMomo(description, amount) {
+    const orderId = "DH" + Date.now();
+    fetch("https://test-payment.momo.vn/v2/gateway/api/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        partnerCode: "MOMO",
+        orderId: orderId,
+        amount: amount,
+        orderInfo: description,
+        redirectUrl: "https://your-website.com/success",
+        ipnUrl: "https://your-website.com/callback",
+        requestType: "captureWallet"
+      })
+    })
+    .then(res => res.json())
+    .then(data => {
+      document.getElementById("qrResult").innerHTML = `
+        <h3>${description}</h3>
+        <p>Quét QR để thanh toán MoMo:</p>
+        <img src="${data.qrCodeUrl || 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data='+data.payUrl}" />
+        <p><a href="${data.payUrl}" target="_blank">Hoặc bấm vào đây để thanh toán</a></p>
+      `;
+    })
+    .catch(err => alert("Lỗi MoMo: " + err));
+  }
+
+  // ===== SePay API =====
+  function createPaymentSepay(description, amount) {
+    const orderId = "DH" + Date.now();
+    fetch("https://api.sepay.vn/v1/transactions/payment", {
+      method: "POST",
+      headers: { 
+        "Content-Type": "application/json",
+        "Authorization": "Bearer API_KEY_CUA_ANH" // 🔑 thay API key SePay ở đây
+      },
+      body: JSON.stringify({
+        amount: amount,
+        description: description,
+        order_id: orderId,
+        return_url: "https://your-website.com/success",
+        cancel_url: "https://your-website.com/cancel"
+      })
+    })
+    .then(res => res.json())
+    .then(data => {
+      document.getElementById("qrResult").innerHTML = `
+        <h3>${description}</h3>
+        <p>Quét QR để thanh toán SePay:</p>
+        <img src="${data.data.qr_code}" />
+        <p><a href="${data.data.checkout_url}" target="_blank">Hoặc bấm vào đây để thanh toán</a></p>
+      `;
+    })
+    .catch(err => alert("Lỗi SePay: " + err));
+  }
+
+  // ===== Thanh toán từng sản phẩm =====
+  function payOneMomo(index) {
+    const product = cart[index];
+    createPaymentMomo(product.name, product.price);
+  }
+  function payOneSepay(index) {
+    const product = cart[index];
+    createPaymentSepay(product.name, product.price);
+  }
+
+  // ===== Thanh toán toàn bộ giỏ hàng =====
+  document.getElementById("payAllMomo").addEventListener("click", () => {
+    const total = cart.reduce((sum, item) => sum + parseInt(item.price), 0);
+    if(total>0) createPaymentMomo("Thanh toán toàn bộ giỏ hàng", total);
+    else alert("Giỏ hàng trống!");
+  });
+  document.getElementById("payAllSepay").addEventListener("click", () => {
+    const total = cart.reduce((sum, item) => sum + parseInt(item.price), 0);
+    if(total>0) createPaymentSepay("Thanh toán toàn bộ giỏ hàng", total);
+    else alert("Giỏ hàng trống!");
+  });
+  </script>
+</body>
+</html>
